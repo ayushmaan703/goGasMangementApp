@@ -20,6 +20,7 @@ import ExpenseAdminApprovalAndEdit from '../screens/Expense/ExpenseAdminApproval
 import CustomerOrderDetails from '../screens/OrderingCutomer/CustomerOrderDetails.jsx';
 import CustomerOrderForm from '../screens/OrderingCutomer/CustomerOrderForm.jsx';
 import CustomerOrderList from '../screens/OrderingCutomer/CustomerOrderList.jsx';
+import ScanCustomerScreen from '../helper/ScanCustomerScreen.jsx';
 
 const Stack = createNativeStackNavigator();
 
@@ -60,6 +61,7 @@ const StackNavigator = () => {
                     <Stack.Screen name="CustomerOrderList" component={CustomerOrderList} />
                     <Stack.Screen name="CustomerOrderForm" component={CustomerOrderForm} />
                     <Stack.Screen name="CustomerOrderDetails" component={CustomerOrderDetails} />
+                    <Stack.Screen name="ScanCustomer" component={ScanCustomerScreen} />
                 </>
             ) : (
                 <Stack.Screen

@@ -8,6 +8,7 @@ import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Platform,
+    Button,
 } from "react-native";
 import Icon from "react-native-vector-icons/FontAwesome6";
 import InputField from "../../helper/InputField";
@@ -24,6 +25,10 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import Toast from "react-native-toast-message";
 import { useRoute } from "@react-navigation/native";
+import { DataScanner } from "react-native-data-scanner";
+
+// QR format printed on the customer card: GO-GAS:CUSTOMER:<customerId>
+const QR_PREFIX = "GO-GAS:CUSTOMER:";
 
 const getTodayDate = () => {
     const today = new Date();
@@ -93,6 +98,63 @@ const formatFormDate = (dateString) => {
     return `${day}/${month}/${year}`;
 };
 
+// --------------------------------------------------
+// + / - STEPPER (used for Regulator and Empty Balance)
+// --------------------------------------------------
+// colour coding so the field type is clear at a glance
+const STEPPER_COLORS = {
+    in: { main: "#059669", bg: "#ECFDF5", border: "#A7F3D0" },          // green  = stock coming in
+    out: { main: "#DC2626", bg: "#FEF2F2", border: "#FECACA" },         // red    = stock going out
+    regulator: { main: "#D97706", bg: "#FFFBEB", border: "#FDE68A" },   // amber  = regulator
+    balEmpty: { main: "#7C3AED", bg: "#F5F3FF", border: "#DDD6FE" },    // purple = empty balance
+};
+
+const Stepper = ({ icon, label, value, onIncrement, onDecrement, color }) => {
+    const accent = color || { main: "#4A90E2", bg: "#EAF3FF", border: "#BFDBFE" };
+
+    return (
+        <View>
+            <Text style={[styles.inputLabel, { color: accent.main, fontWeight: "700" }]}>
+                {label}
+            </Text>
+            <View
+                style={[
+                    styles.stepperContainer,
+                    { backgroundColor: accent.bg, borderColor: accent.border },
+                ]}
+            >
+                <Icon name={icon} size={15} color={accent.main} />
+
+                <TouchableOpacity
+                    style={[
+                        styles.stepperBtn,
+                        { backgroundColor: "#fff", borderColor: accent.border },
+                    ]}
+                    onPress={onDecrement}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Icon name="minus" size={13} color={accent.main} />
+                </TouchableOpacity>
+
+                <Text style={[styles.stepperValue, { color: accent.main }]}>{value}</Text>
+
+                <TouchableOpacity
+                    style={[
+                        styles.stepperBtn,
+                        { backgroundColor: accent.main, borderColor: accent.main },
+                    ]}
+                    onPress={onIncrement}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Icon name="plus" size={13} color="#fff" />
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+};
+
 const DailyStockEntry = ({ navigation }) => {
 
     const route = useRoute();
@@ -114,19 +176,24 @@ const DailyStockEntry = ({ navigation }) => {
     const [form, setForm] = useState({
         customer: "",
         paymode: "",
-        in: "",
-        out: "",
-        regulator: "",
-        balEmpty: "",
+        in: "0",
+        out: "0",
+        regulator: "0",
+        balEmpty: "0",
         amount: "",
         date: getTodayDate(),
         customerId: "",
     });
 
     const [showDatePicker, setShowDatePicker] = useState(false);
-    const [customerDropdown, setCustomerDropdown] = useState(false);
     const [paymentDropdown, setPaymentDropdown] = useState(false);
     const [paymentType, setPaymentType] = useState("");
+    const [scanning, setScanning] = useState(false);
+    const [customerDropdown, setCustomerDropdown] = useState(false);
+    const [customerFromQr, setCustomerFromQr] = useState(false);
+
+    // A customer picked by QR is read-only (Reset to change it)
+    const isCustomerLocked = customerFromQr && !!form.customerId;
 
 
     const updateField = (field, value) => {
@@ -138,6 +205,100 @@ const DailyStockEntry = ({ navigation }) => {
 
     };
 
+    // + / - for numeric fields (never goes below 0)
+    const adjustField = (field, delta) => {
+
+        setForm(prev => {
+            const current = Number(prev[field]) || 0;
+            const next = Math.max(0, current + delta);
+
+            return {
+                ...prev,
+                [field]: String(next),
+            };
+        });
+
+    };
+
+    // ----------------------------------------------
+    // CUSTOMER QR SCAN
+    // ----------------------------------------------
+    const showScanError = (message) => {
+        Toast.show({
+            type: "customNotificationError",
+            text1: message,
+            visibilityTime: 1500,
+        });
+    };
+
+    const handleScanCustomer = async () => {
+        // camera is not allowed once an id is set (use Reset first)
+        if (scanning || form.customerId) return;
+
+        try {
+            setScanning(true);
+
+            // Open Google's native QR scanner
+            const barcode = await DataScanner.scanBarcode({
+                targetFormats: ["qr"],
+                enableAutoZoom: true,
+            });
+
+            if (!barcode?.value) {
+                showScanError("No QR code detected");
+                return;
+            }
+
+            const qrValue = String(barcode.value).trim();
+
+            // Accept "GO-GAS:CUSTOMER:<id>" (a bare id is also tolerated)
+            const scannedId = qrValue.startsWith(QR_PREFIX)
+                ? qrValue.slice(QR_PREFIX.length).trim()
+                : qrValue;
+
+            if (!scannedId) {
+                showScanError("Invalid customer QR code");
+                return;
+            }
+
+            // Match the scanned id against the customer list
+            const matchedCustomer = (customerList || []).find(
+                customer =>
+                    String(customer?.CustomerId ?? "").trim().toLowerCase() ===
+                    scannedId.toLowerCase()
+            );
+
+            if (!matchedCustomer) {
+                showScanError("Customer not found for this QR code");
+                return;
+            }
+
+            setForm(prev => ({
+                ...prev,
+                customerId: matchedCustomer.CustomerId,
+                customer: matchedCustomer.CustomerName || "",
+            }));
+            setCustomerFromQr(true);
+
+        } catch (error) {
+            console.log("Customer QR scan:", error);
+            showScanError(error?.message || "Unable to scan customer QR");
+        } finally {
+            setScanning(false);
+        }
+    };
+
+    // clears the selected customer so the QR can be scanned again
+    const handleResetCustomer = () => {
+        setForm(prev => ({
+            ...prev,
+            customerId: "",
+            customer: "",
+        }));
+        setCustomerFromQr(false);
+    };
+
+    // manual selection from the dropdown
     const handleCusotmerSelect = customer => {
 
         setForm(prev => ({
@@ -145,7 +306,7 @@ const DailyStockEntry = ({ navigation }) => {
             customerId: customer?.CustomerId || "",
             customer: customer?.CustomerName || "",
         }));
-
+        setCustomerFromQr(false);
         setCustomerDropdown(false);
     };
 
@@ -229,10 +390,10 @@ const DailyStockEntry = ({ navigation }) => {
             setForm({
                 customer: "",
                 paymode: "",
-                in: "",
-                out: "",
-                regulator: "",
-                balEmpty: "",
+                in: "0",
+                out: "0",
+                regulator: "0",
+                balEmpty: "0",
                 amount: "",
                 date: getTodayDate(),
                 customerId: "",
@@ -276,10 +437,10 @@ const DailyStockEntry = ({ navigation }) => {
             customer: selectedCustomer?.CustomerName || entry?.Customer || "",
             customerId: selectedCustomer?.CustomerId || "",
             paymode: selectedPayment?.Id || "",
-            in: String(entry?.CycIn ?? ""),
-            out: String(entry?.CycOut ?? ""),
-            regulator: String(entry?.Regulator ?? ""),
-            balEmpty: String(entry?.BalCyc ?? ""),
+            in: String(entry?.CycIn ?? 0),
+            out: String(entry?.CycOut ?? 0),
+            regulator: String(entry?.Regulator ?? 0),
+            balEmpty: String(entry?.BalCyc ?? 0),
             amount: String(entry?.Amount ?? ""),
             date: entry?.OrderDate ? formatFormDate(entry.OrderDate) : getTodayDate(),
         });
@@ -357,10 +518,10 @@ const DailyStockEntry = ({ navigation }) => {
                 setForm({
                     customer: "",
                     paymode: "",
-                    in: "",
-                    out: "",
-                    regulator: "",
-                    balEmpty: "",
+                    in: "0",
+                    out: "0",
+                    regulator: "0",
+                    balEmpty: "0",
                     amount: "",
                     date: getTodayDate(),
                     customerId: "",
@@ -391,10 +552,10 @@ const DailyStockEntry = ({ navigation }) => {
             setForm({
                 customer: "",
                 paymode: "",
-                in: "",
-                out: "",
-                regulator: "",
-                balEmpty: "",
+                in: "0",
+                out: "0",
+                regulator: "0",
+                balEmpty: "0",
                 amount: "",
                 date: getTodayDate(),
                 customerId: "",
@@ -466,19 +627,104 @@ const DailyStockEntry = ({ navigation }) => {
                                     </Text>
                                 </View>
                             </View> */}
-                            {/* CUSTOMER */}
+                            {/* CUSTOMER (DROPDOWN + QR SCAN) */}
                             <View style={styles.halfField}>
-                                <Dropdown
-                                    icon="user"
-                                    label="Customer"
-                                    value={form.customer}
-                                    placeholder="Select customer"
-                                    open={customerDropdown}
-                                    setOpen={setCustomerDropdown}
-                                    data={customerList}
-                                    onSelect={handleCusotmerSelect}
-                                    displayKey="CustomerName"
-                                />
+                                {isCustomerLocked ? (
+                                    // SCANNED VIA QR: read-only, camera blocked until Reset
+                                    <>
+                                        <Text style={styles.inputLabel}>
+                                            Customer
+                                        </Text>
+                                        <View style={styles.customerLockedRow}>
+                                            <View style={styles.customerLockedField}>
+                                                <Icon
+                                                    name="user"
+                                                    size={15}
+                                                    color="#777"
+                                                />
+
+                                                <View style={styles.customerLockedTextWrap}>
+                                                    <Text
+                                                        style={styles.customerLockedName}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {form.customer}
+                                                    </Text>
+                                                    <Text style={styles.customerLockedId}>
+                                                        ID: {form.customerId}
+                                                    </Text>
+                                                </View>
+                                            </View>
+
+                                            <TouchableOpacity
+                                                style={styles.resetButton}
+                                                onPress={handleResetCustomer}
+                                                activeOpacity={0.8}
+                                            >
+                                                <Icon
+                                                    name="rotate-left"
+                                                    size={13}
+                                                    color="#DC2626"
+                                                />
+                                                <Text style={styles.resetButtonText}>
+                                                    Reset
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    </>
+                                ) : (
+                                    // MANUAL: dropdown with the camera button beside it
+                                    <View style={styles.customerPickRow}>
+                                        <View style={styles.halfField}>
+                                            <Dropdown
+                                                icon="user"
+                                                label="Customer"
+                                                value={form.customer}
+                                                placeholder="Select customer"
+                                                open={customerDropdown}
+                                                setOpen={setCustomerDropdown}
+                                                data={customerList}
+                                                onSelect={handleCusotmerSelect}
+                                                displayKey="CustomerName"
+                                            />
+                                        </View>
+
+                                        {form.customerId ? (
+                                            // picked manually: camera is blocked, offer Reset instead
+                                            <TouchableOpacity
+                                                style={styles.sideIconButtonReset}
+                                                onPress={handleResetCustomer}
+                                                activeOpacity={0.8}
+                                            >
+                                                <Icon
+                                                    name="rotate-left"
+                                                    size={16}
+                                                    color="#DC2626"
+                                                />
+                                            </TouchableOpacity>
+                                        ) : (
+                                            <TouchableOpacity
+                                                style={[
+                                                    styles.sideIconButton,
+                                                    scanning && styles.disabledButton,
+                                                ]}
+                                                onPress={handleScanCustomer}
+                                                disabled={scanning}
+                                                activeOpacity={0.8}
+                                            >
+                                                {scanning ? (
+                                                    <ActivityIndicator color="#4A90E2" />
+                                                ) : (
+                                                    <Icon
+                                                        name="camera"
+                                                        size={18}
+                                                        color="#4A90E2"
+                                                    />
+                                                )}
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                )}
                             </View>
 
 
@@ -523,6 +769,16 @@ const DailyStockEntry = ({ navigation }) => {
                             <View style={styles.row}>
 
                                 <View style={styles.halfField}>
+                                    <Stepper
+                                        icon="arrow-down"
+                                        label="In"
+                                        value={form.in}
+                                        onIncrement={() => adjustField("in", 1)}
+                                        onDecrement={() => adjustField("in", -1)}
+                                        color={STEPPER_COLORS.in}
+                                    />
+
+                                    {/* TYPED INPUT - kept for future use
                                     <InputField
                                         ref={inRef}
                                         icon="arrow-down"
@@ -536,9 +792,20 @@ const DailyStockEntry = ({ navigation }) => {
                                         returnKeyType="next"
                                         onSubmitEditing={() => outRef.current?.focus()}
                                     />
+                                    */}
                                 </View>
 
                                 <View style={styles.halfField}>
+                                    <Stepper
+                                        icon="arrow-up"
+                                        label="Out"
+                                        value={form.out}
+                                        onIncrement={() => adjustField("out", 1)}
+                                        onDecrement={() => adjustField("out", -1)}
+                                        color={STEPPER_COLORS.out}
+                                    />
+
+                                    {/* TYPED INPUT - kept for future use
                                     <InputField
                                         ref={outRef}
                                         icon="arrow-up"
@@ -552,6 +819,7 @@ const DailyStockEntry = ({ navigation }) => {
                                         returnKeyType="next"
                                         onSubmitEditing={() => regulatorRef.current?.focus()}
                                     />
+                                    */}
                                 </View>
                             </View>
 
@@ -559,6 +827,16 @@ const DailyStockEntry = ({ navigation }) => {
                             <View style={styles.row}>
 
                                 <View style={styles.halfField}>
+                                    <Stepper
+                                        icon="gauge"
+                                        label="Regulator"
+                                        value={form.regulator}
+                                        onIncrement={() => adjustField("regulator", 1)}
+                                        onDecrement={() => adjustField("regulator", -1)}
+                                        color={STEPPER_COLORS.regulator}
+                                    />
+
+                                    {/* TYPED INPUT - kept for future use
                                     <InputField
                                         ref={regulatorRef}
                                         icon="gauge"
@@ -572,9 +850,20 @@ const DailyStockEntry = ({ navigation }) => {
                                         returnKeyType="next"
                                         onSubmitEditing={() => balEmptyRef.current?.focus()}
                                     />
+                                    */}
                                 </View>
 
                                 <View style={styles.halfField}>
+                                    <Stepper
+                                        icon="box-open"
+                                        label="Empty Balance"
+                                        value={form.balEmpty}
+                                        onIncrement={() => adjustField("balEmpty", 1)}
+                                        onDecrement={() => adjustField("balEmpty", -1)}
+                                        color={STEPPER_COLORS.balEmpty}
+                                    />
+
+                                    {/* TYPED INPUT - kept for future use
                                     <InputField
                                         ref={balEmptyRef}
                                         icon="box-open"
@@ -588,6 +877,7 @@ const DailyStockEntry = ({ navigation }) => {
                                         returnKeyType="next"
                                         onSubmitEditing={() => amountRef.current?.focus()}
                                     />
+                                    */}
                                 </View>
                             </View>
 
@@ -716,7 +1006,7 @@ const DailyStockEntry = ({ navigation }) => {
 
                     </ScrollView>
                 </KeyboardAwareScrollView>
-            </KeyboardAvoidingView>
+            </KeyboardAvoidingView >
         </>
     );
 };
@@ -857,6 +1147,153 @@ const styles = StyleSheet.create({
 
     placeholder: {
         color: "#999",
+    },
+
+
+    // =========================
+    // CUSTOMER QR SCAN
+    // =========================
+
+    customerPickRow: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 10,
+    },
+
+    sideIconButton: {
+        width: 58,
+        height: 58,
+        borderRadius: 14,
+        backgroundColor: "#EAF3FF",
+        borderWidth: 1,
+        borderColor: "#BFDBFE",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    sideIconButtonReset: {
+        width: 58,
+        height: 58,
+        borderRadius: 14,
+        backgroundColor: "#FEF2F2",
+        borderWidth: 1,
+        borderColor: "#FECACA",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    scanButton: {
+        height: 58,
+        minHeight: 51,
+        gap: 10,
+        borderRadius: 14,
+        backgroundColor: "#EAF3FF",
+        borderWidth: 1,
+        borderColor: "#BFDBFE",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 9,
+    },
+
+    scanButtonText: {
+        fontSize: 15,
+        fontWeight: "600",
+        color: "#4A90E2",
+    },
+
+    customerLockedRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+
+    customerLockedField: {
+        flex: 1,
+        minWidth: 0,
+        height: 58,
+        minHeight: 51,
+        gap: 10,
+        borderRadius: 14,
+        backgroundColor: "#F1F5F9",
+        borderWidth: 1,
+        borderColor: "#E6EBF2",
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 9,
+    },
+
+    customerLockedTextWrap: {
+        flex: 1,
+        minWidth: 0,
+    },
+
+    customerLockedName: {
+        fontSize: 15,
+        color: "#222",
+    },
+
+    customerLockedId: {
+        fontSize: 10,
+        color: "#64748B",
+        marginTop: 1,
+    },
+
+    resetButton: {
+        height: 58,
+        minHeight: 51,
+        paddingHorizontal: 12,
+        gap: 6,
+        borderRadius: 14,
+        backgroundColor: "#FEF2F2",
+        borderWidth: 1,
+        borderColor: "#FECACA",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    resetButtonText: {
+        fontSize: 13,
+        fontWeight: "600",
+        color: "#DC2626",
+    },
+
+
+    // =========================
+    // + / - STEPPER
+    // =========================
+
+    stepperContainer: {
+        height: 58,
+        minHeight: 51,
+        gap: 8,
+        borderRadius: 14,
+        backgroundColor: "#F8FAFC",
+        borderWidth: 1,
+        borderColor: "#E6EBF2",
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 9,
+    },
+
+    stepperBtn: {
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        backgroundColor: "#EAF3FF",
+        borderWidth: 1,
+        borderColor: "#BFDBFE",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    stepperValue: {
+        flex: 1,
+        textAlign: "center",
+        fontSize: 15,
+        fontWeight: "600",
+        color: "#222",
     },
 
 
