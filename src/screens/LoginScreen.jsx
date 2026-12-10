@@ -24,16 +24,19 @@ import { useDispatch, useSelector } from "react-redux";
 
 import Toast from "react-native-toast-message";
 
-import {  userLogin } from "../store/slice/Auth.slice.js";
+import { userLogin } from "../store/slice/Auth.slice.js";
 
 import { KeyboardAwareScrollView } from
     "react-native-keyboard-aware-scroll-view";
 
 import logo from "../data/logo-CCalxPd4.jpg";
+import QRScannerButton from "../helper/QRScannerButton.jsx";
+
+const QR_PREFIX = "GO-GAS:CUSTOMER:";
 
 const LoginScreen = () => {
     const dispatch = useDispatch();
-
+    const [loginMethod, setLoginMethod] = useState("mobile");
     const isLoading = useSelector(
         (state) => state.auth.loading
     );
@@ -109,6 +112,29 @@ const LoginScreen = () => {
                 visibilityTime: 1000,
             });
             resetForm()
+        }
+    };
+
+    const handleQrLogin = async (id) => {
+        const scannedId = id.startsWith(QR_PREFIX)
+            ? id.slice(QR_PREFIX.length).trim()
+            : id;
+
+
+        const result = await dispatch(userLogin({ mobileNo: scannedId, password: "", }));
+
+        if (result.type === "userLogin/fulfilled" && result.payload?.Status != "Invalid User") {
+            Toast.show({
+                type: "customNotificationSuccess",
+                text1: "Login Successful",
+                visibilityTime: 1000,
+            });
+        } else {
+            Toast.show({
+                type: "customNotificationError",
+                text1: result.payload?.Status || "Login Failed",
+                visibilityTime: 1000,
+            });
         }
     };
 
@@ -214,245 +240,330 @@ const LoginScreen = () => {
                             <Text style={styles.subtitle}>
                                 Sign in to continue to your account
                             </Text>
+                        </View>
+                        {/* LOGIN METHOD SELECTOR */}
+                        <View style={styles.loginMethodContainer}>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.loginMethodButton,
+                                    loginMethod === "mobile" && styles.activeLoginMethod
+                                ]}
+                                onPress={() => setLoginMethod("mobile")}
+                                activeOpacity={0.8}
+                            >
+                                <MaterialIcons
+                                    name="phone-android"
+                                    size={19}
+                                    color={loginMethod === "mobile" ? "#2878CB" : "#8491A2"}
+                                />
+                                <Text style={[
+                                    styles.loginMethodText,
+                                    loginMethod === "mobile" && styles.activeLoginMethodText
+                                ]}>
+                                    Mobile Login
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.loginMethodButton,
+                                    loginMethod === "qr" && styles.activeLoginMethod
+                                ]}
+                                onPress={() => setLoginMethod("qr")}
+                                activeOpacity={0.8}
+                            >
+                                <MaterialIcons
+                                    name="qr-code-scanner"
+                                    size={19}
+                                    color={loginMethod === "qr" ? "#2878CB" : "#8491A2"}
+                                />
+                                <Text style={[
+                                    styles.loginMethodText,
+                                    loginMethod === "qr" && styles.activeLoginMethodText
+                                ]}>
+                                    QR Login
+                                </Text>
+                            </TouchableOpacity>
 
                         </View>
-
                         {/* ========================================
                 FORM
             ======================================== */}
+                        {loginMethod === "mobile" ? (
+                            <Formik
+                                initialValues={{
+                                    mobileNo: "",
+                                    password: "",
+                                }}
+                                validationSchema={loginSchema}
+                                onSubmit={handleLogin}
+                            >
+                                {({
+                                    handleChange,
+                                    handleBlur,
+                                    handleSubmit,
+                                    values,
+                                    errors,
+                                    touched,
+                                }) => (
+                                    <View style={styles.form}>
 
-                        <Formik
-                            initialValues={{
-                                mobileNo: "",
-                                password: "",
-                            }}
-                            validationSchema={loginSchema}
-                            onSubmit={handleLogin}
-                        >
-                            {({
-                                handleChange,
-                                handleBlur,
-                                handleSubmit,
-                                values,
-                                errors,
-                                touched,
-                            }) => (
-                                <View style={styles.form}>
-
-                                    {/* ==================================
+                                        {/* ==================================
                       MOBILE NUMBER
                   ================================== */}
 
-                                    <View style={styles.fieldContainer}>
+                                        <View style={styles.fieldContainer}>
 
-                                        <Text style={styles.label}>
-                                            Mobile Number
-                                        </Text>
-
-                                        <View
-                                            style={[
-                                                styles.inputContainer,
-                                                touched.mobileNo &&
-                                                errors.mobileNo &&
-                                                styles.inputError,
-                                            ]}
-                                        >
+                                            <Text style={styles.label}>
+                                                Mobile Number
+                                            </Text>
 
                                             <View
-                                                style={styles.inputIcon}
+                                                style={[
+                                                    styles.inputContainer,
+                                                    touched.mobileNo &&
+                                                    errors.mobileNo &&
+                                                    styles.inputError,
+                                                ]}
                                             >
-                                                <MaterialIcons
-                                                    name="phone"
-                                                    size={19}
-                                                    color="#4A90E2"
+
+                                                <View
+                                                    style={styles.inputIcon}
+                                                >
+                                                    <MaterialIcons
+                                                        name="phone"
+                                                        size={19}
+                                                        color="#4A90E2"
+                                                    />
+                                                </View>
+
+                                                <TextInput
+                                                    placeholder="Enter mobile number"
+                                                    placeholderTextColor="#9AA5B5"
+                                                    style={styles.input}
+                                                    keyboardType="phone-pad"
+                                                    maxLength={10}
+                                                    onChangeText={handleChange(
+                                                        "mobileNo"
+                                                    )}
+                                                    onBlur={handleBlur(
+                                                        "mobileNo"
+                                                    )}
+                                                    value={values.mobileNo}
                                                 />
+
                                             </View>
 
-                                            <TextInput
-                                                placeholder="Enter mobile number"
-                                                placeholderTextColor="#9AA5B5"
-                                                style={styles.input}
-                                                keyboardType="phone-pad"
-                                                maxLength={10}
-                                                onChangeText={handleChange(
-                                                    "mobileNo"
+                                            {touched.mobileNo &&
+                                                errors.mobileNo && (
+                                                    <View
+                                                        style={
+                                                            styles.errorContainer
+                                                        }
+                                                    >
+                                                        <MaterialIcons
+                                                            name="error-outline"
+                                                            size={14}
+                                                            color="#D64545"
+                                                        />
+
+                                                        <Text
+                                                            style={styles.error}
+                                                        >
+                                                            {errors.mobileNo}
+                                                        </Text>
+                                                    </View>
                                                 )}
-                                                onBlur={handleBlur(
-                                                    "mobileNo"
-                                                )}
-                                                value={values.mobileNo}
-                                            />
 
                                         </View>
 
-                                        {touched.mobileNo &&
-                                            errors.mobileNo && (
-                                                <View
-                                                    style={
-                                                        styles.errorContainer
-                                                    }
-                                                >
-                                                    <MaterialIcons
-                                                        name="error-outline"
-                                                        size={14}
-                                                        color="#D64545"
-                                                    />
-
-                                                    <Text
-                                                        style={styles.error}
-                                                    >
-                                                        {errors.mobileNo}
-                                                    </Text>
-                                                </View>
-                                            )}
-
-                                    </View>
-
-                                    {/* ==================================
+                                        {/* ==================================
                       PASSWORD
                   ================================== */}
 
-                                    <View style={styles.fieldContainer}>
+                                        <View style={styles.fieldContainer}>
 
-                                        <Text style={styles.label}>
-                                            Password
-                                        </Text>
-
-                                        <View
-                                            style={[
-                                                styles.inputContainer,
-                                                touched.password &&
-                                                errors.password &&
-                                                styles.inputError,
-                                            ]}
-                                        >
+                                            <Text style={styles.label}>
+                                                Password
+                                            </Text>
 
                                             <View
-                                                style={styles.inputIcon}
+                                                style={[
+                                                    styles.inputContainer,
+                                                    touched.password &&
+                                                    errors.password &&
+                                                    styles.inputError,
+                                                ]}
                                             >
-                                                <MaterialIcons
-                                                    name="lock-outline"
-                                                    size={19}
-                                                    color="#4A90E2"
+
+                                                <View
+                                                    style={styles.inputIcon}
+                                                >
+                                                    <MaterialIcons
+                                                        name="lock-outline"
+                                                        size={19}
+                                                        color="#4A90E2"
+                                                    />
+                                                </View>
+
+                                                <TextInput
+                                                    placeholder="Enter your password"
+                                                    placeholderTextColor="#9AA5B5"
+                                                    style={styles.input}
+                                                    secureTextEntry={
+                                                        !showPassword
+                                                    }
+                                                    onChangeText={handleChange(
+                                                        "password"
+                                                    )}
+                                                    onBlur={handleBlur(
+                                                        "password"
+                                                    )}
+                                                    value={values.password}
                                                 />
+
+                                                <TouchableOpacity
+                                                    style={
+                                                        styles.passwordButton
+                                                    }
+                                                    onPress={() =>
+                                                        setShowPassword(
+                                                            !showPassword
+                                                        )
+                                                    }
+                                                    activeOpacity={0.7}
+                                                >
+                                                    <MaterialIcons
+                                                        name={
+                                                            showPassword
+                                                                ? "visibility-off"
+                                                                : "visibility"
+                                                        }
+                                                        size={20}
+                                                        color="#7D8795"
+                                                    />
+                                                </TouchableOpacity>
+
                                             </View>
 
-                                            <TextInput
-                                                placeholder="Enter your password"
-                                                placeholderTextColor="#9AA5B5"
-                                                style={styles.input}
-                                                secureTextEntry={
-                                                    !showPassword
-                                                }
-                                                onChangeText={handleChange(
-                                                    "password"
-                                                )}
-                                                onBlur={handleBlur(
-                                                    "password"
-                                                )}
-                                                value={values.password}
-                                            />
+                                            {touched.password &&
+                                                errors.password && (
+                                                    <View
+                                                        style={
+                                                            styles.errorContainer
+                                                        }
+                                                    >
+                                                        <MaterialIcons
+                                                            name="error-outline"
+                                                            size={14}
+                                                            color="#D64545"
+                                                        />
 
-                                            <TouchableOpacity
-                                                style={
-                                                    styles.passwordButton
-                                                }
-                                                onPress={() =>
-                                                    setShowPassword(
-                                                        !showPassword
-                                                    )
-                                                }
-                                                activeOpacity={0.7}
-                                            >
-                                                <MaterialIcons
-                                                    name={
-                                                        showPassword
-                                                            ? "visibility-off"
-                                                            : "visibility"
-                                                    }
-                                                    size={20}
-                                                    color="#7D8795"
-                                                />
-                                            </TouchableOpacity>
+                                                        <Text
+                                                            style={styles.error}
+                                                        >
+                                                            {errors.password}
+                                                        </Text>
+                                                    </View>
+                                                )}
 
                                         </View>
 
-                                        {touched.password &&
-                                            errors.password && (
-                                                <View
-                                                    style={
-                                                        styles.errorContainer
-                                                    }
-                                                >
-                                                    <MaterialIcons
-                                                        name="error-outline"
-                                                        size={14}
-                                                        color="#D64545"
-                                                    />
-
-                                                    <Text
-                                                        style={styles.error}
-                                                    >
-                                                        {errors.password}
-                                                    </Text>
-                                                </View>
-                                            )}
-
-                                    </View>
-
-                                    {/* ==================================
+                                        {/* ==================================
                       LOGIN BUTTON
                   ================================== */}
 
-                                    <TouchableOpacity
-                                        style={[
-                                            styles.loginButton,
-                                            isLoading &&
-                                            styles.disabledButton,
-                                        ]}
-                                        onPress={() => {
-                                            Keyboard.dismiss();
-                                            handleSubmit();
-                                        }}
-                                        disabled={isLoading}
-                                        activeOpacity={0.85}
-                                    >
+                                        <TouchableOpacity
+                                            style={[
+                                                styles.loginButton,
+                                                isLoading &&
+                                                styles.disabledButton,
+                                            ]}
+                                            onPress={() => {
+                                                Keyboard.dismiss();
+                                                handleSubmit();
+                                            }}
+                                            disabled={isLoading}
+                                            activeOpacity={0.85}
+                                        >
 
-                                        {isLoading ? (
-                                            <ActivityIndicator
-                                                size="small"
-                                                color="#FFFFFF"
-                                            />
-                                        ) : (
-                                            <View
-                                                style={
-                                                    styles.loginButtonContent
-                                                }
-                                            >
-
-                                                <Text
+                                            {isLoading ? (
+                                                <ActivityIndicator
+                                                    size="small"
+                                                    color="#FFFFFF"
+                                                />
+                                            ) : (
+                                                <View
                                                     style={
-                                                        styles.loginButtonText
+                                                        styles.loginButtonContent
                                                     }
                                                 >
-                                                    Login 
-                                                </Text>
 
-                                                <View
-                                                    style={styles.arrowCircle}
-                                                >
-                                                    <MaterialIcons name="arrow-forward" size={18} color="#4A90E2" />
+                                                    <Text
+                                                        style={
+                                                            styles.loginButtonText
+                                                        }
+                                                    >
+                                                        Login
+                                                    </Text>
+
+                                                    <View
+                                                        style={styles.arrowCircle}
+                                                    >
+                                                        <MaterialIcons name="arrow-forward" size={18} color="#4A90E2" />
+                                                    </View>
+
                                                 </View>
+                                            )}
 
-                                            </View>
-                                        )}
+                                        </TouchableOpacity>
 
-                                    </TouchableOpacity>
+                                    </View>
+                                )}
+                            </Formik>
+                        ) : (
 
+                            <View style={styles.qrLoginContainer}>
+
+                                {/* <View style={styles.qrIconContainer}>
+                                    <MaterialIcons
+                                        name="qr-code-scanner"
+                                        size={55}
+                                        color="#4A90E2"
+                                    />
+                                </View> */}
+
+                                <Text style={styles.qrTitle}>
+                                    Login with QR Code
+                                </Text>
+
+                                <Text style={styles.qrSubtitle}>
+                                    Scan your SmartBiz employee QR code to access your account.
+                                </Text>
+
+                                <View style={styles.qrButtonWrapper}>
+                                    <QRScannerButton
+                                        onScan={handleQrLogin}
+                                        onError={(error) => {
+                                            console.log("QR Login Error:", error);
+
+                                            Toast.show({
+                                                type: "customNotificationError",
+                                                text1: error?.message || "Unable to scan QR code",
+                                                visibilityTime: 1500,
+                                            });
+                                        }}
+                                    />
                                 </View>
-                            )}
-                        </Formik>
 
+                                <Text style={styles.qrHint}>
+                                    Position your QR code inside the camera scanner.
+                                </Text>
+
+                            </View>
+
+                        )}
                         <View style={styles.securityRow}>
 
                             <MaterialIcons
@@ -888,6 +999,92 @@ const styles = StyleSheet.create({
             "Merriweather_24pt_SemiCondensed-Light",
 
         letterSpacing: 0.3,
+    },
+    // LOGIN METHOD SELECTOR
+
+    loginMethodContainer: {
+        flexDirection: "row",
+        backgroundColor: "#F1F5F9",
+        borderRadius: 14,
+        padding: 4,
+        marginBottom: 24,
+    },
+
+    loginMethodButton: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        paddingVertical: 13,
+        borderRadius: 11,
+    },
+
+    activeLoginMethod: {
+        backgroundColor: "#FFFFFF",
+        elevation: 2,
+        shadowColor: "#000",
+        shadowOpacity: 0.08,
+        shadowRadius: 4,
+        shadowOffset: {
+            width: 0,
+            height: 2,
+        },
+    },
+
+    loginMethodText: {
+        fontSize: 11,
+        color: "#8491A2",
+        fontWeight: "600",
+    },
+
+    activeLoginMethodText: {
+        color: "#2878CB",
+    },
+
+    // QR LOGIN
+
+    qrLoginContainer: {
+        alignItems: "center",
+        paddingVertical: 15,
+    },
+
+    qrIconContainer: {
+        width: 100,
+        height: 100,
+        borderRadius: 25,
+        backgroundColor: "#EAF3FF",
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 20,
+    },
+
+    qrTitle: {
+        fontSize: 18,
+        color: "#1E293B",
+        fontWeight: "700",
+    },
+
+    qrSubtitle: {
+        fontSize: 11,
+        color: "#8A96A6",
+        textAlign: "center",
+        lineHeight: 18,
+        marginTop: 8,
+        marginBottom: 22,
+    },
+
+    qrButtonWrapper: {
+        width: "100%",
+        alignItems: "center",
+        marginVertical: 10,
+    },
+
+    qrHint: {
+        fontSize: 10,
+        color: "#94A3B8",
+        marginTop: 15,
+        textAlign: "center",
     },
 });
 

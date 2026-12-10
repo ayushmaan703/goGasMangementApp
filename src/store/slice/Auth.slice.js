@@ -17,6 +17,8 @@ export const userLogin = createAsyncThunk(
       const response = await axiosInstance.get(
         `/Getlogin?Mobileno=${mobileNo}&Pwd=${password}&FCM=&typid=15&Comid=1`,
       );
+      console.log(response);
+
       await Keychain.setGenericPassword(
         'user',
         JSON.stringify({
@@ -30,6 +32,8 @@ export const userLogin = createAsyncThunk(
           StateCode: response.data[0].StateCode,
           Comid: response.data[0].Comid,
           CompanyName: response.data[0].CompanyName,
+          BalanceCylinder: response.data[0].BalanceCylinder || 0,
+          SellPrice: response.data[0].SellPrice || 0,
         }),
         {
           service: 'userData',

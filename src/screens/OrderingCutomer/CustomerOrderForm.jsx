@@ -596,7 +596,49 @@ const CustomerOrderForm = () => {
                             />
 
                         </TouchableOpacity>
+                        {/* BALANCE CYLINDER & SELL PRICE */}
 
+                        <View style={styles.readOnlyRow}>
+
+                            {/* BALANCE CYLINDER */}
+                            <View style={styles.readOnlyField}>
+                                <Text style={styles.inputLabel}>
+                                    Balance Cylinder
+                                </Text>
+
+                                <View style={styles.readOnlyInput}>
+                                    <MaterialIcons
+                                        name="propane-tank"
+                                        size={14}
+                                        color="#5B21B6"
+                                    />
+
+                                    <Text style={styles.readOnlyValue}>
+                                        {currUser?.BalanceCylinder ?? 0}
+                                    </Text>
+                                </View>
+                            </View>
+
+                            {/* SELL PRICE */}
+                            <View style={styles.readOnlyField}>
+                                <Text style={styles.inputLabel}>
+                                    Sell Price
+                                </Text>
+
+                                <View style={styles.readOnlyInput}>
+                                    <FontAwesome6
+                                        name="indian-rupee-sign"
+                                        size={14}
+                                        color="#5B21B6"
+                                    />
+
+                                    <Text style={styles.readOnlyValue}>
+                                        {currUser?.SellPrice ?? 0}
+                                    </Text>
+                                </View>
+                            </View>
+
+                        </View>
 
                         {showDatePicker && (
 
@@ -654,8 +696,8 @@ const CustomerOrderForm = () => {
 
                             <View style={styles.quantityIcon}>
 
-                                <FontAwesome6
-                                    name="gas-pump"
+                                <MaterialIcons
+                                    name="propane-tank"
                                     size={15}
                                     color="#5B21B6"
                                 />
@@ -971,5 +1013,31 @@ const styles = StyleSheet.create({
         fontSize: 10,
         color: "#9AA3AF",
     },
+    readOnlyRow: {
+        flexDirection: "row",
+        gap: 12,
+        marginTop: 18,
+    },
 
+    readOnlyField: {
+        flex: 1,
+    },
+
+    readOnlyInput: {
+        height: 52,
+        borderWidth: 1,
+        borderColor: "#E1E7EE",
+        borderRadius: 11,
+        backgroundColor: "#F3EEFF",
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 12,
+        gap: 10,
+    },
+
+    readOnlyValue: {
+        fontSize: 14,
+        fontWeight: "800",
+        color: "#5B21B6",
+    },
 });
