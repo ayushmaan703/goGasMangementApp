@@ -65,6 +65,17 @@ export const customerOrderEntryDone = createAsyncThunk(
   },
 );
 
+export const getBalCyc = createAsyncThunk('getBalCyc', async data => {
+  try {
+    const response = await axiosInstance.get(
+      `GetCustomerBalance?CustomerId=${data}`,
+    );
+    return response.data[0];
+  } catch (error) {
+    throw error;
+  }
+});
+
 const orderingCustomerSlice = createSlice({
   name: 'orderingCustomer',
   initialState,
@@ -108,6 +119,15 @@ const orderingCustomerSlice = createSlice({
         state.loading = false;
       })
       .addCase(customerOrderEntryDone.rejected, state => {
+        state.loading = false;
+      })
+      .addCase(getBalCyc.pending, state => {
+        state.loading = true;
+      })
+      .addCase(getBalCyc.fulfilled, (state, action) => {
+        state.loading = false;
+      })
+      .addCase(getBalCyc.rejected, state => {
         state.loading = false;
       });
   },

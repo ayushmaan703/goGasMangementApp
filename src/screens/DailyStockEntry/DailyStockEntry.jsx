@@ -26,6 +26,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view
 import Toast from "react-native-toast-message";
 import { useRoute } from "@react-navigation/native";
 import { DataScanner } from "react-native-data-scanner";
+import { getBalCyc } from "../../store/slice/OrderingCustomer.slice";
 
 // QR format printed on the customer card: GO-GAS:CUSTOMER:<customerId>
 const QR_PREFIX = "GO-GAS:CUSTOMER:";
@@ -191,10 +192,12 @@ const DailyStockEntry = ({ navigation }) => {
     const [scanning, setScanning] = useState(false);
     const [customerDropdown, setCustomerDropdown] = useState(false);
     const [customerFromQr, setCustomerFromQr] = useState(false);
+    const [balCycData, setBalCycData] = useState({});
 
     // A customer picked by QR is read-only (Reset to change it)
     const isCustomerLocked = customerFromQr && !!form.customerId;
 
+    console.log(form.customerId);
 
     const updateField = (field, value) => {
 
@@ -334,11 +337,11 @@ const DailyStockEntry = ({ navigation }) => {
         }
 
 
-        if ((!form.in || Number(form.in) == 0 || Number(form.in) < 1) && (!form.regulator || !form.regulator.trim() || Number(form.regulator) == 0 || Number(form.regulator) < 1) && (!form.out || Number(form.out) == 0 || Number(form.out) < 1)) {
+        if ((!form.in || Number(form.in) == 0 || Number(form.in) < 1) && (!form.regulator || !form.regulator.trim() || Number(form.regulator) == 0 || Number(form.regulator) < 1) && (!form.out || Number(form.out) == 0 || Number(form.out) < 1) && (!form.balEmpty || Number(form.balEmpty) == 0 || Number(form.balEmpty) < 1)) {
 
             Toast.show({
                 type: "customNotificationError",
-                text1: "Either In, Out or Regulator must be greater than 0",
+                text1: "In, Out, Regulator and Balance Empty must be greater than 0",
                 visibilityTime: 1000,
 
             });
@@ -379,10 +382,24 @@ const DailyStockEntry = ({ navigation }) => {
                 return;
             }
             await dispatch(getPaymentMethod(comid));
+
         };
         fetchPaymentMethods();
 
-    }, [comid]);
+    }, [comid,]);
+
+    useEffect(() => {
+        const fetch = async () => {
+            if (form.customerId) {
+                const res = await dispatch(getBalCyc(form.customerId));
+                setBalCycData(res.payload);
+            } else {
+                setBalCycData(0);
+            }
+        };
+        fetch();
+
+    }, [form.customerId]);
 
     useEffect(() => {
 
@@ -863,6 +880,10 @@ const DailyStockEntry = ({ navigation }) => {
                                         color={STEPPER_COLORS.balEmpty}
                                     />
 
+                                    <Text style={styles.balanceHint}>
+                                        Current balance: {balCycData?.BalanceCylinder || 0} cylinders
+                                    </Text>
+
                                     {/* TYPED INPUT - kept for future use
                                     <InputField
                                         ref={balEmptyRef}
@@ -1336,5 +1357,11 @@ const styles = StyleSheet.create({
 
     disabledButton: {
         opacity: 0.7,
+    },
+    balanceHint: {
+        fontSize: 11,
+        color: "#8A94A3",
+        marginTop: 5,
+        marginLeft: 2,
     },
 });

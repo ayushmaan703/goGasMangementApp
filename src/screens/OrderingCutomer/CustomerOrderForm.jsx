@@ -29,6 +29,7 @@ import CustomNavBar from "../../helper/CustomNavBar";
 import {
     customerOrderEntry,
     editCustomerOrderEntry,
+    getBalCyc,
 } from "../../store/slice/OrderingCustomer.slice";
 
 import Toast from "react-native-toast-message";
@@ -174,6 +175,7 @@ const CustomerOrderForm = () => {
     const currUser = useSelector(
         state => state.auth.userData
     );
+
     const customerListData = useSelector(
         state => state.customer.customerList
     );
@@ -210,8 +212,9 @@ const CustomerOrderForm = () => {
 
     const [quantity, setQuantity] = useState(isEdit ? String(order?.OrderQty || "") : "");
 
-    const [showDatePicker, setShowDatePicker] =
-        useState(false);
+    const [showDatePicker, setShowDatePicker] = useState(false);
+    const [balData, setBalData] = useState({});
+
     useEffect(() => {
         if (!currUser) return;
 
@@ -229,6 +232,15 @@ const CustomerOrderForm = () => {
             });
         }
     }, [currUser, isCustomer]);
+
+    useEffect(() => {
+        const getBal = async () => {
+            const res = await dispatch(getBalCyc(currUser?.EmpId));
+            setBalData(res.payload);
+        }
+        getBal();
+    }, [])
+
     const handleCusotmerSelect = (customer) => {
         setForm(prev => ({
             ...prev,
@@ -614,7 +626,7 @@ const CustomerOrderForm = () => {
                                     />
 
                                     <Text style={styles.readOnlyValue}>
-                                        {currUser?.BalanceCylinder ?? 0}
+                                        {balData?.BalanceCylinder ?? 0}
                                     </Text>
                                 </View>
                             </View>
@@ -633,7 +645,7 @@ const CustomerOrderForm = () => {
                                     />
 
                                     <Text style={styles.readOnlyValue}>
-                                        {currUser?.SellPrice ?? 0}
+                                        {balData?.SellPrice ?? 0}
                                     </Text>
                                 </View>
                             </View>
